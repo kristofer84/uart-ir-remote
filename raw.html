@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>UART IR Remote – Raw / Pronto</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E📡%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Raw timings / Pronto hex</h1>
+  <div id="nav"></div>
+  <div id="conn"></div>
+
+  <h2>Code</h2>
+  <div class="card">
+    <label>Format
+      <select id="fmt">
+        <option value="raw">Raw µs: +9000 -4500 +560 … (or alternating numbers)</option>
+        <option value="pronto">Pronto hex: 0000 006D 0022 0002 …</option>
+      </select>
+    </label>
+    <textarea id="code" style="margin-top:10px" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:10px">
+      <label>Carrier (Hz, raw only)<input id="carrier" type="number" value="38000"></label>
+      <label>Send count<input id="count" type="number" min="1" max="10" value="1"></label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="send">Send</button>
+      <button id="save">Save as button</button>
+    </div>
+    <p class="hint" id="info"></p>
+    <p class="hint">Codes can be found in Flipper-IRDB (<code>.ir</code> raw data), LIRC remotes or RemoteCentral (Pronto).</p>
+  </div>
+
+  <h2>Log</h2>
+  <div class="log" id="log"></div>
+</main>
+
+<script type="module">
+import { parseRaw, parsePronto, durationUs } from './js/ir.js';
+import { connectionPanel, logger, nav, getButtons, setButtons } from './js/app.js';
+
+const $ = (id) => document.getElementById(id);
+$('nav').innerHTML = nav('raw.html');
+const log = logger($('log'));
+const ir = connectionPanel($('conn'), { onLog: log });
+
+const SAMPLES = {
+  raw: '+9000 -4500 +562 -562 +562 -562 +562 -1687 +562 -562 +562 -562 +562 -562 +562 -562 +562 -562\n+562 -1687 +562 -1687 +562 -562 +562 -1687 +562 -1687 +562 -1687 +562 -1687 +562 -1687\n+562 -562 +562 -562 +562 -562 +562 -1687 +562 -562 +562 -562 +562 -562 +562 -562\n+562 -1687 +562 -1687 +562 -1687 +562 -562 +562 -1687 +562 -1687 +562 -1687 +562 -1687\n+562 -40000',
+  pronto: '0000 006D 0022 0002 0157 00AC 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0041 0015 0016 0015 0016 0015 0016 0015 0041 0015 0016 0015 0016 0015 0016 0015 0016 0015 0041 0015 0041 0015 0041 0015 0016 0015 0041 0015 0041 0015 0041 0015 0041 0015 0689 0157 0056 0015 0E94',
+};
+$('fmt').onchange = () => { $('code').value = SAMPLES[$('fmt').value]; parse(); };
+$('code').oninput = parse;
+$('fmt').onchange();
+
+function parse() {
+  try {
+    const c = current();
+    $('info').textContent = `${c.timings.length} edges · ${(durationUs(c.timings) / 1000).toFixed(1)} ms · ${(c.carrierHz / 1000).toFixed(1)} kHz`;
+    return c;
+  } catch (e) { $('info').textContent = e.message; return null; }
+}
+function current() {
+  if ($('fmt').value === 'pronto') return parsePronto($('code').value);
+  return { timings: parseRaw($('code').value), carrierHz: Number($('carrier').value) || 38000 };
+}
+
+$('send').onclick = async () => {
+  const c = parse(); if (!c) return;
+  const n = Math.max(1, Number($('count').value) || 1);
+  let t = [];
+  for (let i = 0; i < n; i++) t = t.concat(c.timings.length % 2 ? [...c.timings, 40000] : c.timings);
+  ir.send(t, c.carrierHz, `raw ${c.timings.length} edges ×${n}`);
+};
+$('save').onclick = () => {
+  const c = parse(); if (!c) return;
+  const label = prompt('Button label', 'Raw'); if (!label) return;
+  const raw = c.timings.map((v, i) => (i % 2 ? '-' : '+') + v).join(' ');
+  setButtons([...getButtons(), { label, type: 'raw', raw, carrier: c.carrierHz }]);
+  log(`Saved "${label}"`);
+};
+</script>
+</body>
+</html>

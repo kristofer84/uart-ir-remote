@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>UART IR Remote – Scanner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E📡%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Code scanner</h1>
+  <div id="nav"></div>
+  <div id="conn"></div>
+
+  <h2>Scan</h2>
+  <div class="card">
+    <div class="grid2">
+      <label>Preset<select id="preset"></select></label>
+      <label>Protocol<select id="proto"></select></label>
+      <label>Addresses<input id="addrs" value="0-31"></label>
+      <label>Commands<input id="cmds" value="12,16"></label>
+      <label>Pause between codes (ms)<input id="pause" type="number" min="0" value="250"></label>
+      <label>Order
+        <select id="order">
+          <option value="addr">Per address: all commands</option>
+          <option value="cmd">Per command: all addresses</option>
+        </select>
+      </label>
+    </div>
+    <p class="hint">Ranges like <code>0-31, 0x40, 64-70</code>. Watch the TV and press <b>Hit!</b> as soon as it reacts – the last three codes are logged.</p>
+    <div class="big" id="now">–</div>
+    <progress id="prog" value="0" max="1"></progress>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="start">Start</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+    <button id="hit" style="width:100%;margin-top:10px;min-height:64px;font-size:1.2rem;background:var(--ok);color:#fff" disabled>Hit!</button>
+  </div>
+
+  <h2>Hits</h2>
+  <div class="card hits" id="hits"><p class="hint">Nothing yet.</p></div>
+
+  <h2>Log</h2>
+  <div class="log" id="log"></div>
+</main>
+
+<script type="module">
+import { PROTOCOLS } from './js/ir.js';
+import { connectionPanel, logger, nav, getButtons, setButtons } from './js/app.js';
+import { sleep } from './js/transport.js';
+
+const $ = (id) => document.getElementById(id);
+$('nav').innerHTML = nav('scan.html');
+const log = logger($('log'));
+const ir = connectionPanel($('conn'), { onLog: log });
+
+const PRESETS = {
+  rc5tv:   { label: 'RC5 – find TV address', proto: 'rc5', addrs: '0-31', cmds: '12,16', pause: 250 },
+  rc5cmd:  { label: 'RC5 addr 0 – all commands', proto: 'rc5', addrs: '0', cmds: '0-127', pause: 400 },
+  necaddr: { label: 'NEC – find address', proto: 'nec', addrs: '0-255', cmds: '0x00-0x1F', pause: 150 },
+  neccmd:  { label: 'NEC – all commands (set addr)', proto: 'nec', addrs: '0', cmds: '0-255', pause: 300 },
+  samsung: { label: 'Samsung32 – common TV addr', proto: 'samsung', addrs: '7', cmds: '0-255', pause: 300 },
+  sony:    { label: 'Sony-12 – TV addr 1', proto: 'sony12', addrs: '1', cmds: '0-127', pause: 300 },
+};
+for (const [k, p] of Object.entries(PRESETS)) $('preset').append(new Option(p.label, k));
+for (const [k, p] of Object.entries(PROTOCOLS)) $('proto').append(new Option(p.label, k));
+$('preset').onchange = () => {
+  const p = PRESETS[$('preset').value];
+  $('proto').value = p.proto; $('addrs').value = p.addrs; $('cmds').value = p.cmds; $('pause').value = p.pause;
+};
+$('preset').onchange();
+
+function parseList(text) {
+  const out = [];
+  for (const part of text.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const [a, b] = part.split('-').map((s) => Number(s.trim()));
+    if (!Number.isFinite(a) || (b !== undefined && !Number.isFinite(b))) throw new Error(`Bad range: ${part}`);
+    if (b === undefined) out.push(a); else for (let i = a; i <= b; i++) out.push(i);
+  }
+  return out;
+}
+
+let running = false, history = [], wake = null;
+
+async function run() {
+  if (!ir.connected) return log('Connect first', true);
+  let addrs, cmds;
+  try { addrs = parseList($('addrs').value); cmds = parseList($('cmds').value); }
+  catch (e) { return log(e.message, true); }
+  const proto = $('proto').value, p = PROTOCOLS[proto];
+  const pause = Number($('pause').value) || 0;
+  const jobs = [];
+  if ($('order').value === 'addr') { for (const a of addrs) for (const c of cmds) jobs.push([a, c]); }
+  else { for (const c of cmds) for (const a of addrs) jobs.push([a, c]); }
+
+  running = true; history = [];
+  $('start').disabled = true; $('stop').disabled = false; $('hit').disabled = false;
+  $('prog').max = jobs.length;
+  try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+  log(`Scanning ${jobs.length} codes (${proto})`);
+  let toggle = 0;
+  for (let i = 0; i < jobs.length && running; i++) {
+    const [a, c] = jobs[i];
+    $('now').textContent = `${proto}  addr ${a} (0x${a.toString(16)})  cmd ${c} (0x${c.toString(16)})`;
+    $('prog').value = i + 1;
+    history.push({ proto, addr: a, cmd: c });
+    if (history.length > 3) history.shift();
+    toggle ^= 1;
+    try { await ir.send(p.encode(a, c, { repeats: 1, toggle }), p.carrier); }
+    catch { break; }
+    if (pause) await sleep(pause);
+  }
+  stop();
+}
+
+function stop() {
+  running = false;
+  $('start').disabled = false; $('stop').disabled = true; $('hit').disabled = true;
+  try { wake?.release(); } catch {}
+}
+
+function addHit(h) {
+  const box = $('hits');
+  if (box.querySelector('p')) box.innerHTML = '';
+  const row = document.createElement('div');
+  row.innerHTML = `<span>${h.proto} a=${h.addr} c=${h.cmd}</span><span><button data-try>Try</button> <button data-save>Save</button></span>`;
+  const p = PROTOCOLS[h.proto];
+  row.querySelector('[data-try]').onclick = () => ir.send(p.encode(h.addr, h.cmd, { repeats: 1 }), p.carrier, `try ${h.proto} ${h.addr}/${h.cmd}`);
+  row.querySelector('[data-save]').onclick = () => {
+    const label = prompt('Button label', `${h.proto} ${h.cmd}`);
+    if (label) { setButtons([...getButtons(), { label, type: 'code', repeats: 1, ...h }]); log(`Saved "${label}"`); }
+  };
+  box.prepend(row);
+}
+
+$('start').onclick = run;
+$('stop').onclick = stop;
+$('hit').onclick = () => { history.forEach(addHit); log('Hit! Logged last 3 codes – use Try to narrow down.'); };
+</script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>UART IR Remote</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E📡%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>UART IR Remote</h1>
+  <div id="nav"></div>
+  <div id="conn"></div>
+
+  <h2>RC5 TV keypad</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <label>RC5 address (0 = TV)<input id="rc5addr" type="number" min="0" max="31" value="0"></label>
+    </div>
+    <div class="keypad" id="keypad"></div>
+    <p class="hint">Standard Philips RC5 TV commands. Most older European budget TVs use these.</p>
+  </div>
+
+  <h2>Manual send</h2>
+  <div class="card">
+    <div class="grid2">
+      <label>Protocol<select id="proto"></select></label>
+      <label>Repeats<input id="repeats" type="number" min="0" max="20" value="1"></label>
+      <label>Address<input id="addr" type="text" inputmode="numeric" value="0" placeholder="0 or 0x04"></label>
+      <label>Command<input id="cmd" type="text" inputmode="numeric" value="12" placeholder="12 or 0x0C"></label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="send">Send</button>
+      <button id="save">Save as button</button>
+    </div>
+  </div>
+
+  <h2>My buttons <button id="edit" style="float:right;min-height:0;padding:2px 10px;font-size:.75rem">Edit</button></h2>
+  <div class="card" id="mycard">
+    <div class="mybtns" id="mybtns"></div>
+    <p class="hint" id="noBtns">Save buttons from Manual send, the Scanner or Raw / Pronto.</p>
+  </div>
+
+  <h2>Log</h2>
+  <div class="log" id="log"></div>
+</main>
+
+<script type="module">
+import { PROTOCOLS, parseRaw } from './js/ir.js';
+import { connectionPanel, logger, nav, getButtons, setButtons } from './js/app.js';
+
+const $ = (id) => document.getElementById(id);
+const num = (v) => { const n = Number(String(v).trim()); if (!Number.isFinite(n)) throw new Error(`Bad number: ${v}`); return n; };
+$('nav').innerHTML = nav('index.html');
+const log = logger($('log'));
+const ir = connectionPanel($('conn'), { onLog: log });
+
+let toggle = 0;
+const sendCode = (proto, addr, cmd, repeats, label) => {
+  const p = PROTOCOLS[proto];
+  toggle ^= 1;
+  const timings = p.encode(addr, cmd, { repeats, toggle });
+  return ir.send(timings, p.carrier, label || `${proto} a=${addr} c=${cmd}`);
+};
+
+// ---- RC5 keypad
+const KEYS = [
+  ['⏻ Power', 12, 'power wide'],
+  ['Vol +', 16], ['Mute', 13], ['Ch +', 32],
+  ['Vol −', 17], ['', null], ['Ch −', 33],
+  ['1', 1], ['2', 2], ['3', 3], ['4', 4], ['5', 5], ['6', 6], ['7', 7], ['8', 8], ['9', 9],
+  ['', null], ['0', 0], ['', null],
+];
+for (const [label, cmd, cls] of KEYS) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (cls) b.className = cls;
+  if (cmd === null) b.style.visibility = 'hidden';
+  else b.onclick = () => sendCode('rc5', num($('rc5addr').value), cmd, 2, `RC5 ${label}`);
+  $('keypad').append(b);
+}
+
+// ---- Manual
+for (const [k, p] of Object.entries(PROTOCOLS)) $('proto').append(new Option(p.label, k));
+$('proto').value = 'rc5';
+const manual = () => ({ proto: $('proto').value, addr: num($('addr').value), cmd: num($('cmd').value), repeats: num($('repeats').value) });
+$('send').onclick = () => { try { const m = manual(); sendCode(m.proto, m.addr, m.cmd, m.repeats); } catch (e) { log(e.message, true); } };
+$('save').onclick = () => {
+  try {
+    const m = manual();
+    const label = prompt('Button label', `${m.proto} ${m.cmd}`);
+    if (!label) return;
+    setButtons([...getButtons(), { label, type: 'code', ...m }]);
+    renderButtons();
+  } catch (e) { log(e.message, true); }
+};
+
+// ---- My buttons
+function renderButtons() {
+  const list = getButtons();
+  $('mybtns').innerHTML = '';
+  $('noBtns').style.display = list.length ? 'none' : '';
+  list.forEach((btn, i) => {
+    const wrap = document.createElement('div'); wrap.className = 'b';
+    const s = document.createElement('button'); s.className = 'send'; s.textContent = btn.label;
+    s.onclick = () => {
+      try {
+        if (btn.type === 'raw') ir.send(parseRaw(btn.raw), btn.carrier, btn.label);
+        else sendCode(btn.proto, btn.addr, btn.cmd, btn.repeats ?? 1, btn.label);
+      } catch (e) { log(e.message, true); }
+    };
+    const d = document.createElement('button'); d.className = 'del'; d.textContent = '✕';
+    d.onclick = () => { const l = getButtons(); l.splice(i, 1); setButtons(l); renderButtons(); };
+    wrap.append(s, d); $('mybtns').append(wrap);
+  });
+}
+$('edit').onclick = () => {
+  const on = $('mycard').classList.toggle('editing');
+  $('edit').textContent = on ? 'Done' : 'Edit';
+};
+renderButtons();
+</script>
+</body>
+</html>
