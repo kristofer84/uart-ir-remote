@@ -48,7 +48,7 @@
 
 <script type="module">
 import { PROTOCOLS } from './js/ir.js';
-import { connectionPanel, logger, nav, getButtons, setButtons } from './js/app.js';
+import { connectionPanel, logger, nav, getButtons, setButtons, NAV_KEYS, assignNav } from './js/app.js';
 import { sleep } from './js/transport.js';
 
 const $ = (id) => document.getElementById(id);
@@ -125,9 +125,17 @@ function addHit(h) {
   const box = $('hits');
   if (box.querySelector('p')) box.innerHTML = '';
   const row = document.createElement('div');
-  row.innerHTML = `<span>${h.proto} a=${h.addr} c=${h.cmd}</span><span><button data-try>Try</button> <button data-save>Save</button></span>`;
+  row.innerHTML = `<span>${h.proto} a=${h.addr} c=${h.cmd}</span><span><button data-try>Try</button> <button data-assign>Menu key…</button> <button data-save>Save</button></span>`;
   const p = PROTOCOLS[h.proto];
   row.querySelector('[data-try]').onclick = () => ir.send(p.encode(h.addr, h.cmd, { repeats: 1 }), p.carrier, `try ${h.proto} ${h.addr}/${h.cmd}`);
+  row.querySelector('[data-assign]').onclick = () => {
+    const ids = NAV_KEYS.map((k) => k.id);
+    const id = (prompt(`Assign to which menu key?\n${ids.join(', ')}`) || '').trim().toLowerCase();
+    if (!id) return;
+    if (!ids.includes(id)) return log(`Unknown key "${id}"`, true);
+    assignNav(id, { proto: h.proto, addr: h.addr, cmd: h.cmd });
+    log(`Menu key "${id}" = ${h.proto} ${h.addr} ${h.cmd}`);
+  };
   row.querySelector('[data-save]').onclick = () => {
     const label = prompt('Button label', `${h.proto} ${h.cmd}`);
     if (label) { setButtons([...getButtons(), { label, type: 'code', repeats: 1, ...h }]); log(`Saved "${label}"`); }

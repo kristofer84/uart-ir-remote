@@ -16,6 +16,36 @@ export function saveState(patch) {
 export function getButtons() { return loadState().buttons || []; }
 export function setButtons(buttons) { saveState({ buttons }); }
 
+// Menu/navigation pad. Defaults are standard RC5 TV commands; any key can be
+// re-assigned (e.g. from a Scanner hit) and is stored per browser.
+export const NAV_KEYS = [
+  { id: 'menu',   label: 'Menu',   cmd: 82 },
+  { id: 'up',     label: '▲',      cmd: 80 },
+  { id: 'exit',   label: 'Exit',   cmd: 83 },
+  { id: 'left',   label: '◀',      cmd: 85 },
+  { id: 'ok',     label: 'OK',     cmd: 87 },
+  { id: 'right',  label: '▶',      cmd: 86 },
+  { id: 'info',   label: 'Info',   cmd: 15 },
+  { id: 'down',   label: '▼',      cmd: 81 },
+  { id: 'source', label: 'Source', cmd: null },
+];
+export function getNavMap() { return loadState().navmap || {}; }
+export function assignNav(id, code) {
+  const navmap = { ...getNavMap() };
+  if (code) navmap[id] = code; else delete navmap[id];
+  saveState({ navmap });
+}
+// Parses "rc5 0 82", "nec 0x04 0x43" etc. Empty string -> null (reset).
+export function parseCode(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  const [proto, a, c] = t.split(/[\s,/]+/);
+  const addr = Number(a), cmd = Number(c);
+  if (!proto || !Number.isFinite(addr) || !Number.isFinite(cmd)) throw new Error(`Write as "protocol address command", e.g. "nec 4 0x43"`);
+  return { proto: proto.toLowerCase(), addr, cmd };
+}
+export const fmtCode = (c) => c ? `${c.proto} ${c.addr} ${c.cmd}` : '';
+
 const PANEL = `
 <details class="panel" open>
   <summary><span class="dot" data-dot></span> <span data-status>Not connected</span></summary>

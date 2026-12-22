@@ -7,8 +7,8 @@ There's no microcontroller. The UART generates the IR carrier itself.
 
 | Page | What it does |
 |---|---|
-| [Remote](index.html) | RC5 TV keypad, manual send (NEC, Samsung32, RC5/RC5X, Sony SIRC), saved buttons |
-| [Scanner](scan.html) | Steps through addresses/commands until the TV reacts. Press **Hit!** to log the last 3 codes and save them as buttons |
+| [Remote](index.html) | Menu pad (Menu, arrows, OK, Exit – RC5 defaults, re-assignable), RC5 TV keypad, manual send (NEC, Samsung32, RC5/RC5X, Sony SIRC), saved buttons |
+| [Scanner](scan.html) | Steps through addresses/commands until the TV reacts. Press **Hit!** to log the last 3 codes, then save them as buttons or assign them to a menu key |
 | [Raw / Pronto](raw.html) | Sends raw µs timings or learned Pronto hex (from Flipper-IRDB, LIRC or RemoteCentral) |
 | [`tools/irsend.py`](tools/irsend.py) | Same encoders as a Python CLI (pyserial) for a laptop terminal |
 
