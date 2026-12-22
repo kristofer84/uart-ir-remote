@@ -48,7 +48,7 @@
 
 <script type="module">
 import { PROTOCOLS } from './js/ir.js';
-import { connectionPanel, logger, nav, getButtons, setButtons, NAV_KEYS, assignNav } from './js/app.js';
+import { connectionPanel, logger, nav, getButtons, setButtons, navKeys, getNavProfile, assignNav } from './js/app.js';
 import { sleep } from './js/transport.js';
 
 const $ = (id) => document.getElementById(id);
@@ -58,6 +58,7 @@ const ir = connectionPanel($('conn'), { onLog: log });
 
 const PRESETS = {
   rc5tv:   { label: 'RC5 – find TV address', proto: 'rc5', addrs: '0-31', cmds: '12,16', pause: 250 },
+  rc5src:  { label: 'RC5 addr 0 – find Source/AV', proto: 'rc5', addrs: '0', cmds: '56-63,34-47', pause: 1500 },
   rc5cmd:  { label: 'RC5 addr 0 – all commands', proto: 'rc5', addrs: '0', cmds: '0-127', pause: 400 },
   necaddr: { label: 'NEC – find address', proto: 'nec', addrs: '0-255', cmds: '0x00-0x1F', pause: 150 },
   neccmd:  { label: 'NEC – all commands (set addr)', proto: 'nec', addrs: '0', cmds: '0-255', pause: 300 },
@@ -129,8 +130,8 @@ function addHit(h) {
   const p = PROTOCOLS[h.proto];
   row.querySelector('[data-try]').onclick = () => ir.send(p.encode(h.addr, h.cmd, { repeats: 1 }), p.carrier, `try ${h.proto} ${h.addr}/${h.cmd}`);
   row.querySelector('[data-assign]').onclick = () => {
-    const ids = NAV_KEYS.map((k) => k.id);
-    const id = (prompt(`Assign to which menu key?\n${ids.join(', ')}`) || '').trim().toLowerCase();
+    const ids = navKeys().map((k) => k.id);
+    const id = (prompt(`Assign to which menu key (profile ${getNavProfile()})?\n${ids.join(', ')}`) || '').trim().toLowerCase();
     if (!id) return;
     if (!ids.includes(id)) return log(`Unknown key "${id}"`, true);
     assignNav(id, { proto: h.proto, addr: h.addr, cmd: h.cmd });

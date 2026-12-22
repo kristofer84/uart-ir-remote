@@ -16,23 +16,55 @@ export function saveState(patch) {
 export function getButtons() { return loadState().buttons || []; }
 export function setButtons(buttons) { saveState({ buttons }); }
 
-// Menu/navigation pad. Defaults are standard RC5 TV commands; any key can be
-// re-assigned (e.g. from a Scanner hit) and is stored per browser.
-export const NAV_KEYS = [
-  { id: 'menu',   label: 'Menu',   cmd: 82 },
-  { id: 'up',     label: '▲',      cmd: 80 },
-  { id: 'exit',   label: 'Exit',   cmd: 83 },
-  { id: 'left',   label: '◀',      cmd: 85 },
-  { id: 'ok',     label: 'OK',     cmd: 87 },
-  { id: 'right',  label: '▶',      cmd: 86 },
-  { id: 'info',   label: 'Info',   cmd: 15 },
-  { id: 'down',   label: '▼',      cmd: 81 },
-  { id: 'source', label: 'Source', cmd: null },
-];
-export function getNavMap() { return loadState().navmap || {}; }
+// Menu/navigation pad profiles (all RC5, address taken from the RC5 field).
+// Any key can be re-assigned (e.g. from a Scanner hit); stored per browser.
+export const NAV_PROFILES = {
+  vestel: {
+    label: 'Vestel / Andersson / Finlux (RC5)',
+    // Source: probonopd/irdb codes/Vestel/Unknown_TV/0,-1.csv
+    keys: [
+      { id: 'menu',    label: 'Menu',    cmd: 48 },
+      { id: 'up',      label: '▲',       cmd: 32 },
+      { id: 'info',    label: 'Info',    cmd: 18 },
+      { id: 'left',    label: '◀',       cmd: 21 },
+      { id: 'ok',      label: 'OK',      cmd: 53 },
+      { id: 'right',   label: '▶',       cmd: 22 },
+      { id: 'picture', label: 'Picture', cmd: 54 },
+      { id: 'down',    label: '▼',       cmd: 33 },
+      { id: 'sound',   label: 'Sound',   cmd: 55 },
+      { id: 'install', label: 'Install', cmd: 52 },
+      { id: 'feature', label: 'Feature', cmd: 50 },
+      { id: 'source',  label: 'Source',  cmd: null },
+    ],
+  },
+  philips: {
+    label: 'Philips RC5 standard',
+    keys: [
+      { id: 'menu',   label: 'Menu',   cmd: 82 },
+      { id: 'up',     label: '▲',      cmd: 80 },
+      { id: 'exit',   label: 'Exit',   cmd: 83 },
+      { id: 'left',   label: '◀',      cmd: 85 },
+      { id: 'ok',     label: 'OK',     cmd: 87 },
+      { id: 'right',  label: '▶',      cmd: 86 },
+      { id: 'info',   label: 'Info',   cmd: 15 },
+      { id: 'down',   label: '▼',      cmd: 81 },
+      { id: 'source', label: 'Source', cmd: null },
+    ],
+  },
+};
+export const getNavProfile = () => (NAV_PROFILES[loadState().navProfile] ? loadState().navProfile : 'vestel');
+export const setNavProfile = (navProfile) => saveState({ navProfile });
+export const navKeys = () => NAV_PROFILES[getNavProfile()].keys;
+// Overrides are stored per profile: navmap["vestel:menu"] = {proto, addr, cmd}
+export function getNavMap() {
+  const p = getNavProfile(), all = loadState().navmap || {}, out = {};
+  for (const [k, v] of Object.entries(all)) if (k.startsWith(p + ':')) out[k.slice(p.length + 1)] = v;
+  return out;
+}
 export function assignNav(id, code) {
-  const navmap = { ...getNavMap() };
-  if (code) navmap[id] = code; else delete navmap[id];
+  const navmap = { ...(loadState().navmap || {}) };
+  const key = `${getNavProfile()}:${id}`;
+  if (code) navmap[key] = code; else delete navmap[key];
   saveState({ navmap });
 }
 // Parses "rc5 0 82", "nec 0x04 0x43" etc. Empty string -> null (reset).

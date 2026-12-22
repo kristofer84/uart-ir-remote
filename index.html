@@ -16,8 +16,9 @@
 
   <h2>Menu <button id="navEdit" style="float:right;min-height:0;padding:2px 10px;font-size:.75rem">Assign</button></h2>
   <div class="card" id="navcard">
+    <label style="margin-bottom:10px">Profile<select id="navProfile"></select></label>
     <div class="keypad" id="navpad"></div>
-    <p class="hint" id="navHint">Defaults are standard RC5 (address below). Older TVs often move in menus with Ch ± and change values with Vol ±. Use <b>Assign</b> or a Scanner hit to remap a key.</p>
+    <p class="hint" id="navHint">RC5, address from the field below. Older TVs often move in menus with Ch ± and change values with Vol ±. Use <b>Assign</b> or a Scanner hit to remap a key.</p>
   </div>
 
   <h2>RC5 TV keypad</h2>
@@ -55,7 +56,7 @@
 
 <script type="module">
 import { PROTOCOLS, parseRaw } from './js/ir.js';
-import { connectionPanel, logger, nav, getButtons, setButtons, NAV_KEYS, getNavMap, assignNav, parseCode, fmtCode } from './js/app.js';
+import { connectionPanel, logger, nav, getButtons, setButtons, NAV_PROFILES, navKeys, getNavProfile, setNavProfile, getNavMap, assignNav, parseCode, fmtCode } from './js/app.js';
 
 const $ = (id) => document.getElementById(id);
 const num = (v) => { const n = Number(String(v).trim()); if (!Number.isFinite(n)) throw new Error(`Bad number: ${v}`); return n; };
@@ -78,7 +79,7 @@ const navCode = (k) => getNavMap()[k.id] ||
 function renderNav() {
   const map = getNavMap();
   $('navpad').innerHTML = '';
-  for (const k of NAV_KEYS) {
+  for (const k of navKeys()) {
     const b = document.createElement('button');
     const code = navCode(k);
     b.textContent = navEditing ? `${k.label}\n${code ? fmtCode(code) : '–'}` : k.label;
@@ -110,6 +111,9 @@ $('navEdit').onclick = () => {
   renderNav();
 };
 $('rc5addr').addEventListener('change', renderNav);
+for (const [k, p] of Object.entries(NAV_PROFILES)) $('navProfile').append(new Option(p.label, k));
+$('navProfile').value = getNavProfile();
+$('navProfile').onchange = () => { setNavProfile($('navProfile').value); renderNav(); };
 renderNav();
 
 // ---- RC5 keypad
